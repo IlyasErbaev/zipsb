@@ -31,24 +31,27 @@ h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 0.3rem; }
 .f-emoji { font-size: 1.6rem; }
 .f-info { flex: 1; min-width: 0; }
 .f-name { font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.f-size { color: #888; font-size: 0.78rem; margin-top: 2px; }
+.f-meta { color: #888; font-size: 0.78rem; margin-top: 2px; }
 .dl-btn { background: #2a2a3a; border: none; border-radius: 8px; padding: 0.45rem 0.9rem; color: #e8e8f0; cursor: pointer; font-size: 0.85rem; white-space: nowrap; transition: background 0.2s; text-decoration: none; display: inline-block; }
 .dl-btn:hover { background: #3a3a54; }
+.del-btn { background: none; border: none; color: #f87171; cursor: pointer; font-size: 1.1rem; padding: 0 4px; opacity: 0.6; transition: opacity 0.2s; }
+.del-btn:hover { opacity: 1; }
 .empty { color: #555; text-align: center; padding: 1.5rem 0; font-size: 0.9rem; }
 .section-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.1em; color: #666; margin-bottom: 0.75rem; }
+.tip { background: rgba(96,165,250,0.08); border: 1px solid rgba(96,165,250,0.2); border-radius: 10px; padding: 0.65rem 0.9rem; font-size: 0.82rem; color: #93c5fd; line-height: 1.5; margin-top: 0.75rem; }
 </style>
 </head>
 <body>
 
 <h1>📦 Мои файлы</h1>
-<p class="sub">Загружай здесь — скачивай в колледже</p>
+<p class="sub">Загружай дома — скачивай в колледже</p>
 
 <div class="card">
   <p class="section-title">Загрузить файл</p>
   <div class="drop-zone" id="dz">
     <input type="file" id="fi">
     <div class="drop-icon">📁</div>
-    <div class="drop-text">Перетащи или <b>нажми</b> чтобы выбрать файл</div>
+    <div class="drop-text">Перетащи или <b>нажми</b> для выбора файла</div>
   </div>
   <div class="prog-wrap" id="pw">
     <div class="prog-bg"><div class="prog" id="pb"></div></div>
@@ -56,17 +59,16 @@ h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 0.3rem; }
   </div>
   <div class="status" id="st"></div>
   <button class="btn" id="ub" disabled onclick="upload()">⬆ Загрузить</button>
+  <div class="tip">📋 После загрузки файл появится в списке ниже. В колледже открой этот же сайт — и просто нажми «Скачать».</div>
 </div>
 
 <div class="card">
-  <p class="section-title">Файлы для скачивания</p>
-  <div class="files-list" id="fl">
-    <div class="empty" id="emp">Пока файлов нет</div>
-  </div>
+  <p class="section-title">Файлы</p>
+  <div class="files-list" id="fl"></div>
 </div>
 
 <script>
-const STORAGE_KEY = 'myfiles_v1';
+const KEY = 'myfiles_v2';
 let sel = null;
 
 function fmt(b) {
@@ -74,36 +76,32 @@ function fmt(b) {
   if (b < 1073741824) return (b/1048576).toFixed(1) + ' МБ';
   return (b/1073741824).toFixed(2) + ' ГБ';
 }
-function emoji(n) {
-  const e = n.split('.').pop().toLowerCase();
-  const m = {zip:'🗜',rar:'🗜',gz:'🗜','7z':'🗜',mp4:'🎬',mkv:'🎬',mp3:'🎵',jpg:'🖼',png:'🖼',pdf:'📄',doc:'📝',docx:'📝',exe:'⚙️',apk:'📱'};
-  return m[e] || '📦';
+function emo(n) {
+  const e = (n.split('.').pop()||'').toLowerCase();
+  return {zip:'🗜',rar:'🗜',gz:'🗜','7z':'🗜',mp4:'🎬',mkv:'🎬',avi:'🎬',mp3:'🎵',jpg:'🖼',jpeg:'🖼',png:'🖼',pdf:'📄',doc:'📝',docx:'📝',exe:'⚙️',apk:'📱'}[e] || '📦';
 }
+function load() { try { return JSON.parse(localStorage.getItem(KEY)||'[]'); } catch { return []; } }
+function save(a) { localStorage.setItem(KEY, JSON.stringify(a)); }
 
-function loadFiles() {
-  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
-}
-function saveFiles(arr) {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(arr));
-}
-
-function renderFiles() {
+function render() {
   const fl = document.getElementById('fl');
-  const files = loadFiles();
-  if (!files.length) {
-    fl.innerHTML = '<div class="empty" id="emp">Пока файлов нет</div>';
-    return;
-  }
-  fl.innerHTML = files.map((f, i) => `
+  const files = load();
+  if (!files.length) { fl.innerHTML = '<div class="empty">Пока файлов нет — загрузи первый!</div>'; return; }
+  fl.innerHTML = files.map((f,i) => `
     <div class="f-row">
-      <div class="f-emoji">${emoji(f.name)}</div>
+      <div class="f-emoji">${emo(f.name)}</div>
       <div class="f-info">
         <div class="f-name">${f.name}</div>
-        <div class="f-size">${fmt(f.size)} · ${f.date}</div>
+        <div class="f-meta">${fmt(f.size)} · ${f.date}</div>
       </div>
-      <a class="dl-btn" href="${f.url}" download="${f.name}">⬇ Скачать</a>
+      <a class="dl-btn" href="${f.url}" target="_blank">⬇ Скачать</a>
+      <button class="del-btn" onclick="del(${i})" title="Удалить">✕</button>
     </div>
   `).join('');
+}
+
+function del(i) {
+  const a = load(); a.splice(i,1); save(a); render();
 }
 
 const fi = document.getElementById('fi');
@@ -114,26 +112,32 @@ const pw = document.getElementById('pw');
 const pb = document.getElementById('pb');
 const pt = document.getElementById('pt');
 
-fi.addEventListener('change', () => { if (fi.files[0]) pick(fi.files[0]); });
+fi.addEventListener('change', () => { if(fi.files[0]) pick(fi.files[0]); });
 dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
 dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
-dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); if(e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
 
 function pick(f) {
   sel = f;
   st.textContent = '📎 ' + f.name + ' · ' + fmt(f.size);
   st.className = 'status';
   ub.disabled = false;
+  pw.style.display = 'none';
 }
 
 function upload() {
   if (!sel) return;
   ub.disabled = true;
   pw.style.display = 'block';
-  st.textContent = 'Загружаем на transfer.sh...';
+  pb.style.width = '0%';
+  st.textContent = 'Загружаем...';
   st.className = 'status';
 
+  const fd = new FormData();
+  fd.append('file', sel);
+
   const xhr = new XMLHttpRequest();
+
   xhr.upload.addEventListener('progress', e => {
     if (e.lengthComputable) {
       const p = Math.round(e.loaded / e.total * 100);
@@ -141,40 +145,39 @@ function upload() {
       pt.textContent = p + '% · ' + fmt(e.loaded) + ' / ' + fmt(e.total);
     }
   });
+
   xhr.addEventListener('load', () => {
     if (xhr.status === 200) {
       const url = xhr.responseText.trim();
-      const files = loadFiles();
-      const now = new Date();
-      files.unshift({
-        name: sel.name,
-        size: sel.size,
-        url: url,
-        date: now.toLocaleDateString('ru')
-      });
-      saveFiles(files);
-      renderFiles();
-      st.textContent = '✅ Готово! Видишь файл ниже — жми скачать в колледже.';
+      const files = load();
+      files.unshift({ name: sel.name, size: sel.size, url, date: new Date().toLocaleDateString('ru') });
+      save(files);
+      render();
+      st.textContent = '✅ Готово! Видишь файл в списке — в колледже жми Скачать.';
       st.className = 'status ok';
       pw.style.display = 'none';
+      pb.style.width = '0%';
+      sel = null;
+      ub.disabled = true;
     } else {
-      st.textContent = '❌ Ошибка ' + xhr.status;
+      st.textContent = '❌ Ошибка ' + xhr.status + '. Попробуй другой файл или позже.';
       st.className = 'status err';
       ub.disabled = false;
     }
   });
+
   xhr.addEventListener('error', () => {
-    st.textContent = '❌ Не удалось подключиться к transfer.sh';
+    st.textContent = '❌ Сервис недоступен. Попробуй зайти на file.io или gofile.io вручную.';
     st.className = 'status err';
     ub.disabled = false;
+    pw.style.display = 'none';
   });
 
-  xhr.open('PUT', 'https://transfer.sh/' + encodeURIComponent(sel.name));
-  xhr.setRequestHeader('Max-Days', '14');
-  xhr.send(sel);
+  xhr.open('POST', 'https://0x0.st');
+  xhr.send(fd);
 }
 
-renderFiles();
+render();
 </script>
 </body>
 </html>
