@@ -1,0 +1,180 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Мои файлы</title>
+<style>
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: system-ui, sans-serif; background: #0f0f13; color: #e8e8f0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; padding: 2rem 1rem; }
+h1 { font-size: 1.8rem; font-weight: 700; margin-bottom: 0.3rem; }
+.sub { color: #888; font-size: 0.85rem; margin-bottom: 2rem; }
+.card { background: #1a1a24; border: 1px solid #2a2a3a; border-radius: 16px; padding: 1.5rem; width: 100%; max-width: 540px; margin-bottom: 1.5rem; }
+.drop-zone { border: 2px dashed #3a3a54; border-radius: 12px; padding: 2.5rem 1rem; text-align: center; cursor: pointer; transition: all 0.2s; position: relative; }
+.drop-zone:hover, .drop-zone.drag { border-color: #a78bfa; background: rgba(167,139,250,0.05); }
+.drop-zone input { position: absolute; inset: 0; opacity: 0; cursor: pointer; width: 100%; height: 100%; }
+.drop-icon { font-size: 2.5rem; margin-bottom: 0.5rem; }
+.drop-text { color: #aaa; font-size: 0.95rem; }
+.drop-text b { color: #a78bfa; }
+.btn { display: flex; align-items: center; justify-content: center; gap: 8px; background: linear-gradient(135deg, #7c3aed, #2563eb); color: #fff; border: none; border-radius: 10px; padding: 0.75rem 1.5rem; font-size: 0.95rem; font-weight: 600; cursor: pointer; width: 100%; margin-top: 1rem; transition: opacity 0.2s; }
+.btn:disabled { opacity: 0.4; cursor: not-allowed; }
+.btn:hover:not(:disabled) { opacity: 0.85; }
+.prog-wrap { margin-top: 1rem; display: none; }
+.prog-bg { background: #2a2a3a; border-radius: 99px; height: 8px; overflow: hidden; }
+.prog { height: 100%; border-radius: 99px; background: linear-gradient(90deg, #7c3aed, #2563eb); width: 0%; transition: width 0.2s; }
+.prog-txt { font-size: 0.8rem; color: #888; text-align: center; margin-top: 6px; }
+.status { text-align: center; font-size: 0.9rem; margin-top: 0.75rem; min-height: 1.2rem; }
+.ok { color: #34d399; }
+.err { color: #f87171; }
+.files-list { display: flex; flex-direction: column; gap: 10px; }
+.f-row { background: #12121c; border: 1px solid #2a2a3a; border-radius: 10px; padding: 0.75rem 1rem; display: flex; align-items: center; gap: 12px; }
+.f-emoji { font-size: 1.6rem; }
+.f-info { flex: 1; min-width: 0; }
+.f-name { font-weight: 600; font-size: 0.9rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.f-size { color: #888; font-size: 0.78rem; margin-top: 2px; }
+.dl-btn { background: #2a2a3a; border: none; border-radius: 8px; padding: 0.45rem 0.9rem; color: #e8e8f0; cursor: pointer; font-size: 0.85rem; white-space: nowrap; transition: background 0.2s; text-decoration: none; display: inline-block; }
+.dl-btn:hover { background: #3a3a54; }
+.empty { color: #555; text-align: center; padding: 1.5rem 0; font-size: 0.9rem; }
+.section-title { font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.1em; color: #666; margin-bottom: 0.75rem; }
+</style>
+</head>
+<body>
+
+<h1>📦 Мои файлы</h1>
+<p class="sub">Загружай здесь — скачивай в колледже</p>
+
+<div class="card">
+  <p class="section-title">Загрузить файл</p>
+  <div class="drop-zone" id="dz">
+    <input type="file" id="fi">
+    <div class="drop-icon">📁</div>
+    <div class="drop-text">Перетащи или <b>нажми</b> чтобы выбрать файл</div>
+  </div>
+  <div class="prog-wrap" id="pw">
+    <div class="prog-bg"><div class="prog" id="pb"></div></div>
+    <div class="prog-txt" id="pt">0%</div>
+  </div>
+  <div class="status" id="st"></div>
+  <button class="btn" id="ub" disabled onclick="upload()">⬆ Загрузить</button>
+</div>
+
+<div class="card">
+  <p class="section-title">Файлы для скачивания</p>
+  <div class="files-list" id="fl">
+    <div class="empty" id="emp">Пока файлов нет</div>
+  </div>
+</div>
+
+<script>
+const STORAGE_KEY = 'myfiles_v1';
+let sel = null;
+
+function fmt(b) {
+  if (b < 1048576) return (b/1024).toFixed(0) + ' КБ';
+  if (b < 1073741824) return (b/1048576).toFixed(1) + ' МБ';
+  return (b/1073741824).toFixed(2) + ' ГБ';
+}
+function emoji(n) {
+  const e = n.split('.').pop().toLowerCase();
+  const m = {zip:'🗜',rar:'🗜',gz:'🗜','7z':'🗜',mp4:'🎬',mkv:'🎬',mp3:'🎵',jpg:'🖼',png:'🖼',pdf:'📄',doc:'📝',docx:'📝',exe:'⚙️',apk:'📱'};
+  return m[e] || '📦';
+}
+
+function loadFiles() {
+  try { return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch { return []; }
+}
+function saveFiles(arr) {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(arr));
+}
+
+function renderFiles() {
+  const fl = document.getElementById('fl');
+  const files = loadFiles();
+  if (!files.length) {
+    fl.innerHTML = '<div class="empty" id="emp">Пока файлов нет</div>';
+    return;
+  }
+  fl.innerHTML = files.map((f, i) => `
+    <div class="f-row">
+      <div class="f-emoji">${emoji(f.name)}</div>
+      <div class="f-info">
+        <div class="f-name">${f.name}</div>
+        <div class="f-size">${fmt(f.size)} · ${f.date}</div>
+      </div>
+      <a class="dl-btn" href="${f.url}" download="${f.name}">⬇ Скачать</a>
+    </div>
+  `).join('');
+}
+
+const fi = document.getElementById('fi');
+const dz = document.getElementById('dz');
+const ub = document.getElementById('ub');
+const st = document.getElementById('st');
+const pw = document.getElementById('pw');
+const pb = document.getElementById('pb');
+const pt = document.getElementById('pt');
+
+fi.addEventListener('change', () => { if (fi.files[0]) pick(fi.files[0]); });
+dz.addEventListener('dragover', e => { e.preventDefault(); dz.classList.add('drag'); });
+dz.addEventListener('dragleave', () => dz.classList.remove('drag'));
+dz.addEventListener('drop', e => { e.preventDefault(); dz.classList.remove('drag'); if (e.dataTransfer.files[0]) pick(e.dataTransfer.files[0]); });
+
+function pick(f) {
+  sel = f;
+  st.textContent = '📎 ' + f.name + ' · ' + fmt(f.size);
+  st.className = 'status';
+  ub.disabled = false;
+}
+
+function upload() {
+  if (!sel) return;
+  ub.disabled = true;
+  pw.style.display = 'block';
+  st.textContent = 'Загружаем на transfer.sh...';
+  st.className = 'status';
+
+  const xhr = new XMLHttpRequest();
+  xhr.upload.addEventListener('progress', e => {
+    if (e.lengthComputable) {
+      const p = Math.round(e.loaded / e.total * 100);
+      pb.style.width = p + '%';
+      pt.textContent = p + '% · ' + fmt(e.loaded) + ' / ' + fmt(e.total);
+    }
+  });
+  xhr.addEventListener('load', () => {
+    if (xhr.status === 200) {
+      const url = xhr.responseText.trim();
+      const files = loadFiles();
+      const now = new Date();
+      files.unshift({
+        name: sel.name,
+        size: sel.size,
+        url: url,
+        date: now.toLocaleDateString('ru')
+      });
+      saveFiles(files);
+      renderFiles();
+      st.textContent = '✅ Готово! Видишь файл ниже — жми скачать в колледже.';
+      st.className = 'status ok';
+      pw.style.display = 'none';
+    } else {
+      st.textContent = '❌ Ошибка ' + xhr.status;
+      st.className = 'status err';
+      ub.disabled = false;
+    }
+  });
+  xhr.addEventListener('error', () => {
+    st.textContent = '❌ Не удалось подключиться к transfer.sh';
+    st.className = 'status err';
+    ub.disabled = false;
+  });
+
+  xhr.open('PUT', 'https://transfer.sh/' + encodeURIComponent(sel.name));
+  xhr.setRequestHeader('Max-Days', '14');
+  xhr.send(sel);
+}
+
+renderFiles();
+</script>
+</body>
+</html>
